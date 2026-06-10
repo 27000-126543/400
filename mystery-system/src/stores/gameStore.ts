@@ -9,6 +9,11 @@ const mockGameProgress: GameProgress[] = [
     sessionId: 'sess1',
     playerId: 'p1',
     scriptId: 's1',
+    characterId: 'char1',
+    characterName: '爱德华·史密斯',
+    characterDescription: '泰坦尼克号船长，62岁，在船上服务了40年，此次航行是他退休前的最后一次。',
+    firstClueId: 'c1-1',
+    firstClueContent: '你注意到在开船前，有一个穿黑色风衣的人在码头徘徊了很久。',
     currentPhase: 'reasoning',
     unlockedAreas: ['一等舱', '甲板', '船长室'],
     remainingTime: 180,
@@ -26,6 +31,11 @@ const mockGameProgress: GameProgress[] = [
     sessionId: 'sess2',
     playerId: 'p1',
     scriptId: 's2',
+    characterId: 'char1',
+    characterName: '张小敬',
+    characterDescription: '曾是万年县不良帅，因触犯刑律被关押在大理寺，此次被放出协助破案。',
+    firstClueId: 'c2-1',
+    firstClueContent: '你收到密信，得知今日西市将有大事发生。',
     currentPhase: 'search',
     unlockedAreas: ['西市', '靖安司'],
     remainingTime: 320,
@@ -43,6 +53,11 @@ const mockGameProgress: GameProgress[] = [
     sessionId: 'sess3',
     playerId: 'p1',
     scriptId: 's3',
+    characterId: 'char1',
+    characterName: '奥利弗·特维斯特',
+    characterDescription: '孤儿，在孤儿院长大，后来被费金带到伦敦贫民窟。',
+    firstClueId: 'c3-1',
+    firstClueContent: '你看到一个神秘的男人向你询问了奇怪的问题。',
     currentPhase: 'confrontation',
     unlockedAreas: ['孤儿院', '地下酒馆', '泰晤士河畔', '教父宅邸'],
     remainingTime: -15,
@@ -94,7 +109,7 @@ interface GameState {
 }
 
 interface GameActions {
-  startGame: (bookingId: string, sessionId: string, playerId: string, scriptId: string, totalTime: number) => void;
+  startGame: (bookingId: string, sessionId: string, playerId: string, scriptId: string, totalTime: number, character: { id: string; name: string; description: string }, firstClue?: { id: string; content: string }) => void;
   updateProgress: (id: string, partial: Partial<GameProgress>) => void;
   checkOvertime: (id: string, standardDuration: number) => void;
   triggerExtensionPayment: (id: string) => void;
@@ -112,20 +127,27 @@ export const useGameStore = create<GameState & GameActions>()(
     (set, get) => ({
       gameProgress: mockGameProgress,
       gameHints: mockGameHints,
-      startGame: (bookingId, sessionId, playerId, scriptId, totalTime) => {
+      startGame: (bookingId, sessionId, playerId, scriptId, totalTime, character, firstClue) => {
+        const existingProgress = get().gameProgress.find((gp) => gp.bookingId === bookingId);
+        if (existingProgress) return;
         const progress: GameProgress = {
           id: `gp${Date.now()}`,
           bookingId,
           sessionId,
           playerId,
           scriptId,
+          characterId: character.id,
+          characterName: character.name,
+          characterDescription: character.description,
+          firstClueId: firstClue?.id,
+          firstClueContent: firstClue?.content,
           currentPhase: 'search',
           unlockedAreas: [],
           remainingTime: totalTime,
           totalTime,
           startedAt: new Date().toISOString(),
           currentAct: 1,
-          cluesFound: [],
+          cluesFound: firstClue ? [firstClue.id] : [],
           isOvertime: false,
           overtimeMinutes: 0,
           extendedPaid: false,

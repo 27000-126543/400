@@ -5,6 +5,7 @@ import { useGameStore } from '../../stores/gameStore';
 import { useScriptStore } from '../../stores/scriptStore';
 import { useBookingStore } from '../../stores/bookingStore';
 import { useNotificationStore } from '../../stores/notificationStore';
+import { useAuthStore } from '../../stores/authStore';
 import type { GameProgress, GamePhase, GameHint } from '../../types';
 
 const phaseLabels: Record<GamePhase, string> = {
@@ -44,11 +45,25 @@ const GameMonitor = () => {
   useEffect(() => {
     const interval = setInterval(() => {
       activeProgress.forEach((gp) => {
-        checkOvertime(gp.id, gp.totalTime);
+        const script = scripts.find((s) => s.id === gp.scriptId);
+        const standardDurationSeconds = (script?.standardDuration || 240) * 60;
+        const overtimeThreshold = standardDurationSeconds * 1.2;
+        checkOvertime(gp.id, overtimeThreshold);
+        if (gp.remainingTime < 0 && !gp.isOvertime && Math.abs(gp.remainingTime) > standardDurationSeconds * 0.2) {
+          addNotification({
+            userId: useAuthStore.getState().currentUser?.id || '',
+            type: 'game_overtime',
+            title: '游戏超时提醒',
+            content: `${getScriptName(gp.scriptId)} 中玩家 ${getCharacterName(gp)} 已超时超过标准时长20%`,
+            relatedId: gp.id,
+            relatedType: 'game',
+            hasAttachment: true,
+          });
+        }
       });
     }, 30000);
     return () => clearInterval(interval);
-  }, [activeProgress, checkOvertime]);
+  }, [activeProgress, checkOvertime, scripts, addNotification]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -70,15 +85,16 @@ const GameMonitor = () => {
     return sessions.find((s) => s.id === sessionId);
   };
 
-  const getCharacterName = (scriptId: string, playerId: string) => {
-    const script = scripts.find((s) => s.id === scriptId);
-    if (!script) return playerId;
-    const playerProgress = activeProgress.filter((gp) => gp.scriptId === scriptId);
-    const index = playerProgress.findIndex((gp) => gp.playerId === playerId);
+  const getCharacterName = (gp: GameProgress) => {
+    if (gp.characterName) return gp.characterName;
+    const script = scripts.find((s) => s.id === gp.scriptId);
+    if (!script) return gp.playerId;
+    const playerProgress = activeProgress.filter((p) => p.scriptId === gp.scriptId);
+    const index = playerProgress.findIndex((p) => p.playerId === gp.playerId);
     if (index >= 0 && index < script.characters.length) {
       return script.characters[index].name;
     }
-    return playerId;
+    return gp.playerId;
   };
 
   const formatTime = (seconds: number) => {
@@ -113,7 +129,7 @@ const GameMonitor = () => {
       content: `您的游戏已超时${gp.overtimeMinutes}分钟，已触发延长付费`,
       relatedId: gp.id,
       relatedType: 'game',
-      hasAttachment: false,
+      hasAttachment: true,
     });
     message.success('已触发延长付费');
   };
@@ -151,11 +167,18 @@ const GameMonitor = () => {
     return gameHints.filter((h) => h.scriptId === gp.scriptId && h.phase === gp.currentPhase && h.targetRole === 'player');
   };
 
-  const playerColumns = (scriptId: string) => [
+  const playerColumns = [
     {
       title: '玩家',
       key: 'player',
-      render: (_: unknown, record: GameProgress) => getCharacterName(scriptId, record.playerId),
+      render: (_: unknown, record: GameProgress) => getCharacterName(record),
+    },
+    {
+      title: '角色',
+      key: 'character',
+      render: (_: unknown, record: GameProgress) => (
+        <Tag color="blue">{record.characterName || '-'}</Tag>
+      ),
     },
     {
       title: '当前阶段',
@@ -302,7 +325,7 @@ const GameMonitor = () => {
 
             <Table
               dataSource={sessionProgress}
-              columns={playerColumns(scriptId)}
+              columns={playerColumns}
               rowKey="id"
               pagination={false}
               size="small"
@@ -314,7 +337,7 @@ const GameMonitor = () => {
                 type="error"
                 showIcon
                 style={{ marginTop: 12 }}
-                message={`玩家 ${getCharacterName(scriptId, gp.playerId)} 已超时 ${gp.overtimeMinutes} 分钟`}
+                message={`玩家 ${getCharacterName(gp)} 已超时 ${gp.overtimeMinutes} 分钟`}
                 action={
                   !gp.extendedPaid ? (
                     <Button
@@ -350,7 +373,7 @@ const GameMonitor = () => {
           <div>
             <div style={{ marginBottom: 12 }}>
               <span style={{ color: 'rgba(255,255,255,0.45)' }}>当前玩家：</span>
-              {getCharacterName(selectedProgress.scriptId, selectedProgress.playerId)}
+              {getCharacterName(selectedProgress)}
               <Tag style={{ marginLeft: 8 }} color="blue">{phaseLabels[selectedProgress.currentPhase]}</Tag>
             </div>
             <div style={{ marginBottom: 8 }}>选择提示：</div>

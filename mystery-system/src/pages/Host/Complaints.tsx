@@ -2,7 +2,6 @@ import { useState, useMemo } from 'react';
 import { Table, Tag, Modal, Input, Button, Tabs, Image, Space, Form, message, Descriptions } from 'antd';
 import { useComplaintStore } from '../../stores/complaintStore';
 import { useAuthStore } from '../../stores/authStore';
-import { useNotificationStore } from '../../stores/notificationStore';
 import type { Complaint, ComplaintType, ComplaintStatus } from '../../types';
 
 const { TextArea } = Input;
@@ -26,8 +25,7 @@ const complaintStatusConfig: Record<ComplaintStatus, { label: string; color: str
 
 const Complaints = () => {
   const currentUser = useAuthStore((s) => s.currentUser);
-  const { complaints, getComplaintsByHost, resolveComplaint } = useComplaintStore();
-  const { addNotification } = useNotificationStore();
+  const { complaints, getComplaintsByHost, resolveComplaint, startProcessing } = useComplaintStore();
 
   const [activeTab, setActiveTab] = useState('all');
   const [detailModalOpen, setDetailModalOpen] = useState(false);
@@ -52,28 +50,19 @@ const Complaints = () => {
 
   const handleStartProcessing = () => {
     if (!selectedComplaint) return;
-    const store = useComplaintStore.getState();
-    store.complaints = store.complaints.map((c) =>
-      c.id === selectedComplaint.id ? { ...c, status: 'processing' as ComplaintStatus } : c
-    );
+    startProcessing(selectedComplaint.id);
+    const updated = useComplaintStore.getState().complaints.find((c) => c.id === selectedComplaint.id);
+    if (updated) {
+      setSelectedComplaint(updated);
+    }
     message.success('已开始处理');
-    setSelectedComplaint({ ...selectedComplaint, status: 'processing' });
   };
 
   const handleSubmitResolution = () => {
     resolutionForm.validateFields().then((values) => {
       if (!selectedComplaint) return;
       resolveComplaint(selectedComplaint.id, values.resolution);
-      addNotification({
-        userId: selectedComplaint.playerId,
-        type: 'complaint_resolved',
-        title: '投诉已处理',
-        content: `您的投诉已处理完毕，处理结果：${values.resolution}`,
-        relatedId: selectedComplaint.id,
-        relatedType: 'complaint',
-        hasAttachment: false,
-      });
-      message.success('处理结果已提交');
+      message.success('处理结果已提交，玩家将收到确认通知');
       setDetailModalOpen(false);
       setSelectedComplaint(null);
       resolutionForm.resetFields();

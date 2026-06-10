@@ -88,6 +88,8 @@ export interface Booking {
   sessionId: Session;
   playerId: string;
   characterId?: string;
+  characterName?: string;
+  firstClueId?: string;
   status: BookingStatus;
   createdAt: string;
   checkedInAt?: string;
@@ -102,6 +104,11 @@ export interface GameProgress {
   sessionId: string;
   playerId: string;
   scriptId: string;
+  characterId: string;
+  characterName: string;
+  characterDescription: string;
+  firstClueId?: string;
+  firstClueContent?: string;
   currentPhase: GamePhase;
   unlockedAreas: string[];
   remainingTime: number;

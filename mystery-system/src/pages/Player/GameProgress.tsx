@@ -47,6 +47,17 @@ const GameProgressPage = () => {
   };
 
   const getCharacterInfo = (gp: GameProgress) => {
+    if (gp.characterId && gp.characterName) {
+      const script = scripts.find((s) => s.id === gp.scriptId);
+      return script?.characters.find((ch) => ch.id === gp.characterId) || {
+        id: gp.characterId,
+        name: gp.characterName,
+        description: gp.characterDescription,
+        skills: [],
+        isSecretRole: false,
+        scriptId: gp.scriptId,
+      };
+    }
     const script = scripts.find((s) => s.id === gp.scriptId);
     if (!script) return null;
     const character = script.characters.find((ch) => {
@@ -140,27 +151,31 @@ const GameProgressPage = () => {
           </Col>
         </Row>
 
-        {character && (
+        {(gp.characterName || character) && (
           <Card size="small" title="角色分配" style={{ marginBottom: 12 }}>
             <div>
-              <Tag color={character.isSecretRole ? 'red' : 'blue'} style={{ fontSize: 14 }}>
-                {character.name}
+              <Tag color={character?.isSecretRole ? 'red' : 'blue'} style={{ fontSize: 14 }}>
+                {gp.characterName || character?.name}
               </Tag>
               <span style={{ marginLeft: 8, color: 'rgba(255,255,255,0.65)' }}>
-                {character.description}
+                {gp.characterDescription || character?.description}
               </span>
             </div>
-            <div style={{ marginTop: 8 }}>
-              <span style={{ color: 'rgba(255,255,255,0.45)', marginRight: 8 }}>技能:</span>
-              {character.skills.map((skill) => (
-                <Tag key={skill}>{skill}</Tag>
-              ))}
-            </div>
-            {character.firstClueId && (
+            {character && (
+              <div style={{ marginTop: 8 }}>
+                <span style={{ color: 'rgba(255,255,255,0.45)', marginRight: 8 }}>技能:</span>
+                {character.skills.map((skill) => (
+                  <Tag key={skill}>{skill}</Tag>
+                ))}
+              </div>
+            )}
+            {(gp.firstClueContent || character?.firstClueId) && (
               <div style={{ marginTop: 8 }}>
                 <span style={{ color: 'rgba(255,255,255,0.45)', marginRight: 8 }}>初始线索:</span>
                 <Tag color="gold">
-                  {scripts.find((s) => s.id === gp.scriptId)?.clueCards.find((c) => c.id === character?.firstClueId)?.title || '未知'}
+                  {gp.firstClueContent ||
+                    scripts.find((s) => s.id === gp.scriptId)?.clueCards.find((c) => c.id === character?.firstClueId)?.title ||
+                    '已获取'}
                 </Tag>
               </div>
             )}

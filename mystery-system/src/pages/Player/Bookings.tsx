@@ -82,24 +82,34 @@ const Bookings = () => {
       return;
     }
     const slots = getRecommendedSlots(selectedDate, playerCount, difficultyPref);
-    setRecommendedSlots(slots.filter((s) => s.available));
+    setRecommendedSlots(slots);
     setCurrentStep(1);
   };
 
   const handleBookSlot = (slot: TimeSlot) => {
     if (!currentUser) return;
-    const booking = bookSession(slot.sessionId || '', currentUser.id);
+    if (!slot.sessionId) {
+      message.error('该时段暂无对应场次，请选择其他时段');
+      return;
+    }
+    const session = useBookingStore.getState().sessions.find((s) => s.id === slot.sessionId);
+    if (!session) {
+      message.error('场次不存在，请刷新后重试');
+      return;
+    }
+    const booking = bookSession(slot.sessionId, currentUser.id);
     const isWaitlisted = booking.status === 'waitlisted';
+    const script = useScriptStore.getState().scripts.find((s) => s.id === session.scriptId);
     addNotification({
       userId: currentUser.id,
       type: isWaitlisted ? 'booking_waitlist' : 'booking_success',
       title: isWaitlisted ? '候补排队' : '预约成功',
       content: isWaitlisted
-        ? `场次已满，您已进入候补队列，位置：第${booking.waitlistPosition}位`
-        : `您已成功预约${selectedDate} ${slot.startTime}-${slot.endTime}场次`,
+        ? `${script?.name || '剧本'}场次已满，您已进入候补队列，位置：第${booking.waitlistPosition}位`
+        : `您已成功预约${script?.name || '剧本'} ${selectedDate} ${slot.startTime}-${slot.endTime}场次`,
       relatedId: booking.id,
       relatedType: 'booking',
-      hasAttachment: false,
+      hasAttachment: true,
     });
     message.success(isWaitlisted ? '已加入候补队列' : '预约成功！');
     setBookingModalOpen(false);
@@ -280,30 +290,51 @@ const Bookings = () => {
               </div>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-                {recommendedSlots.map((slot, idx) => (
-                  <Card
-                    key={idx}
-                    hoverable
-                    onClick={() => handleBookSlot(slot)}
-                    size="small"
-                  >
-                    <div style={{ fontWeight: 600, marginBottom: 8 }}>
-                      {slot.startTime} - {slot.endTime}
-                    </div>
-                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', marginBottom: 4 }}>
-                      推荐指数: {slot.score.toFixed(1)}
-                    </div>
-                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', marginBottom: 4 }}>
-                      剩余座位: {slot.capacity - slot.currentBookings}/{slot.capacity}
-                    </div>
-                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', marginBottom: 4 }}>
-                      价格: ¥{slot.price}
-                    </div>
-                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)' }}>
-                      主持人负载: {slot.hostLoad > 0.7 ? '较高' : slot.hostLoad > 0.4 ? '中等' : '轻松'}
-                    </div>
-                  </Card>
-                ))}
+                {recommendedSlots.map((slot, idx) => {
+                  const isFull = slot.currentBookings >= slot.capacity;
+                  const canBook = slot.sessionId !== undefined;
+                  return (
+                    <Card
+                      key={idx}
+                      hoverable={canBook}
+                      onClick={() => canBook && handleBookSlot(slot)}
+                      size="small"
+                      style={{
+                        opacity: canBook ? 1 : 0.5,
+                        cursor: canBook ? 'pointer' : 'not-allowed',
+                        borderColor: isFull ? '#faad14' : undefined,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                        <div style={{ fontWeight: 600 }}>
+                          {slot.startTime} - {slot.endTime}
+                        </div>
+                        {isFull ? (
+                          <Tag color="orange" style={{ margin: 0 }}>满场可候补</Tag>
+                        ) : (
+                          <Tag color="green" style={{ margin: 0 }}>可预约</Tag>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', marginBottom: 4 }}>
+                        推荐指数: {slot.score.toFixed(1)}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', marginBottom: 4 }}>
+                        剩余座位: {Math.max(0, slot.capacity - slot.currentBookings)}/{slot.capacity}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', marginBottom: 4 }}>
+                        价格: ¥{slot.price}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)' }}>
+                        主持人负载: {slot.hostLoad > 0.7 ? '较高' : slot.hostLoad > 0.4 ? '中等' : '轻松'}
+                      </div>
+                      {!canBook && (
+                        <div style={{ fontSize: 11, color: '#ff4d4f', marginTop: 6 }}>
+                          该时段暂无可预约场次
+                        </div>
+                      )}
+                    </Card>
+                  );
+                })}
               </div>
             )}
             <Button style={{ marginTop: 16 }} onClick={() => setCurrentStep(0)}>

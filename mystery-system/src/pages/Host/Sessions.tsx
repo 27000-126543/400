@@ -27,7 +27,7 @@ const bookingStatusConfig: Record<string, { label: string; color: string }> = {
 
 const Sessions = () => {
   const currentUser = useAuthStore((s) => s.currentUser);
-  const { sessions, getBookingsBySession } = useBookingStore();
+  const { sessions, getBookingsBySession, updateBooking, updateSession } = useBookingStore();
   const scripts = useScriptStore((s) => s.scripts);
   const { startGame } = useGameStore();
   const { addNotification } = useNotificationStore();
@@ -107,19 +107,46 @@ const Sessions = () => {
     }
 
     const characters = script.characters;
+    const standardDurationMinutes = script.standardDuration;
+    const totalTimeSeconds = standardDurationMinutes * 60;
+
     checkedInBookings.forEach((booking, index) => {
       const character = characters[index % characters.length];
-      startGame(booking.id, selectedSession.id, booking.playerId, selectedSession.scriptId, selectedSession.capacity);
+      const firstClue = character.firstClueId
+        ? script.clueCards.find((c) => c.id === character.firstClueId)
+        : script.clueCards.find((c) => c.phase === 'search');
+      const firstClueInfo = firstClue
+        ? { id: firstClue.id, content: firstClue.content }
+        : undefined;
+
+      updateBooking(booking.id, {
+        characterId: character.id,
+        characterName: character.name,
+        firstClueId: firstClue?.id,
+      });
+
+      startGame(
+        booking.id,
+        selectedSession.id,
+        booking.playerId,
+        selectedSession.scriptId,
+        totalTimeSeconds,
+        { id: character.id, name: character.name, description: character.description },
+        firstClueInfo
+      );
+
       addNotification({
         userId: booking.playerId,
         type: 'game_hint',
         title: '游戏已开始',
-        content: `您被分配的角色：${character.name}，请查看角色信息`,
+        content: `您被分配的角色：${character.name}。${firstClueInfo ? `首轮线索：${firstClueInfo.content.substring(0, 50)}...` : ''}`,
         relatedId: selectedSession.id,
         relatedType: 'session',
         hasAttachment: false,
       });
     });
+
+    updateSession(selectedSession.id, { status: 'in_progress' });
 
     message.success('游戏已开始，角色已分配');
     setDetailModalOpen(false);

@@ -68,7 +68,7 @@ const Reviews = () => {
       content: `您的剧本《${selectedScript.name}》已通过审核，可以开始排期`,
       relatedId: selectedScript.id,
       relatedType: 'script',
-      hasAttachment: false,
+      hasAttachment: true,
     });
     message.success('已通过审核');
     setDetailModalOpen(false);
@@ -95,7 +95,7 @@ const Reviews = () => {
       content: `您的剧本《${selectedScript.name}》未通过审核，原因：${rejectReason}`,
       relatedId: selectedScript.id,
       relatedType: 'script',
-      hasAttachment: false,
+      hasAttachment: true,
     });
     message.success('已驳回剧本');
     setRejectModalOpen(false);
@@ -131,11 +131,22 @@ const Reviews = () => {
       dataIndex: 'similarityScore',
       key: 'similarityScore',
       width: 120,
-      render: (score: number) => (
-        <span style={{ color: score > 0.3 ? '#ff4d4f' : '#52c41a', fontWeight: 600 }}>
-          {(score * 100).toFixed(1)}%
-        </span>
-      ),
+      render: (score: number) => {
+        const color = score > 0.3 ? 'red' : 'orange';
+        return <Tag color={color}>{(score * 100).toFixed(1)}%</Tag>;
+      },
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      key: 'status',
+      width: 150,
+      render: (status: string) => {
+        if (status === 'locked') {
+          return <Tag color="red">已锁定(重复＞30%，人工审核)</Tag>;
+        }
+        return <Tag color="orange">待审核(普通)</Tag>;
+      },
     },
     {
       title: '创建时间',

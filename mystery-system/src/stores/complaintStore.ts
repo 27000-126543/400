@@ -83,6 +83,7 @@ interface ComplaintState {
 interface ComplaintActions {
   createComplaint: (complaint: Omit<Complaint, 'id' | 'createdAt' | 'status' | 'playerConfirmed'>) => void;
   assignComplaint: (id: string, hostId: string) => void;
+  startProcessing: (id: string) => void;
   resolveComplaint: (id: string, resolution: string) => void;
   confirmClose: (id: string) => void;
   getComplaintsByPlayer: (playerId: string) => Complaint[];
@@ -114,7 +115,7 @@ export const useComplaintStore = create<ComplaintState & ComplaintActions>()(
           content: `收到新的${complaint.type === 'service' ? '服务' : complaint.type === 'script_quality' ? '剧本质量' : complaint.type === 'host_attitude' ? '主持人态度' : complaint.type === 'facility' ? '设施' : complaint.type === 'timing' ? '时间安排' : '其他'}投诉，请及时处理`,
           relatedId: newComplaint.id,
           relatedType: 'complaint',
-          hasAttachment: complaint.photos.length > 0,
+          hasAttachment: true,
         });
       },
       assignComplaint: (id, hostId) => {
@@ -133,8 +134,17 @@ export const useComplaintStore = create<ComplaintState & ComplaintActions>()(
           content: `投诉#${id}已分配给您处理，请尽快跟进`,
           relatedId: id,
           relatedType: 'complaint',
-          hasAttachment: false,
+          hasAttachment: true,
         });
+      },
+      startProcessing: (id) => {
+        set((state) => ({
+          complaints: state.complaints.map((c) =>
+            c.id === id
+              ? { ...c, status: 'processing' as ComplaintStatus }
+              : c
+          ),
+        }));
       },
       resolveComplaint: (id, resolution) => {
         set((state) => ({
@@ -154,7 +164,7 @@ export const useComplaintStore = create<ComplaintState & ComplaintActions>()(
             content: `您的投诉已处理完毕，处理结果：${resolution}，请确认是否满意`,
             relatedId: id,
             relatedType: 'complaint',
-            hasAttachment: false,
+            hasAttachment: true,
           });
         }
       },
@@ -176,7 +186,7 @@ export const useComplaintStore = create<ComplaintState & ComplaintActions>()(
             content: `玩家已确认投诉#${id}，该投诉正式关闭`,
             relatedId: id,
             relatedType: 'complaint',
-            hasAttachment: false,
+            hasAttachment: true,
           });
         }
       },

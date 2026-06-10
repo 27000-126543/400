@@ -71,7 +71,7 @@ const Pricing = () => {
           content: `剧本《${scriptMap[editingRule.scriptId] || editingRule.scriptId}》定价规则已更新，基础价格：¥${values.basePrice}，调整比例：${values.priceAdjustment}%`,
           relatedId: editingRule.id,
           relatedType: 'pricing',
-          hasAttachment: false,
+          hasAttachment: true,
         });
       } else {
         setPricingRule({
@@ -116,7 +116,7 @@ const Pricing = () => {
       content: `剧本《${dynamicTarget.scriptName}》动态调价完成，调整幅度：${dynamicTarget.adjustment > 0 ? '+' : ''}${dynamicTarget.adjustment}%，新价格：¥${dynamicTarget.newPrice}`,
       relatedId: dynamicTarget.ruleId,
       relatedType: 'pricing',
-      hasAttachment: false,
+      hasAttachment: true,
     });
     message.success(`《${dynamicTarget.scriptName}》动态调价完成`);
     setDynamicConfirmModal(false);
@@ -139,7 +139,7 @@ const Pricing = () => {
         content: `剧本《${script.name}》已完成动态调价`,
         relatedId: rule.id,
         relatedType: 'pricing',
-        hasAttachment: false,
+        hasAttachment: true,
       });
       count++;
     });

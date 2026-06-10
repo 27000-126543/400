@@ -27,6 +27,7 @@ import relativeTime from 'dayjs/plugin/relativeTime';
 import 'dayjs/locale/zh-cn';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useAuthStore } from '../../stores/authStore';
+import { downloadVoucher } from '../../utils/voucher';
 import type { NotificationType, Notification } from '../../types';
 
 dayjs.extend(relativeTime);
@@ -117,10 +118,7 @@ const NotificationPanel = ({ open, onClose }: NotificationPanelProps) => {
 
   const handleDownload = (item: Notification, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    const link = document.createElement('a');
-    link.href = item.attachmentUrl || '#';
-    link.download = `凭证_${item.id}`;
-    link.click();
+    downloadVoucher(item);
   };
 
   return (

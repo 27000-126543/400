@@ -111,6 +111,7 @@ interface NotificationActions {
   addNotification: (notification: Omit<Notification, 'id' | 'createdAt' | 'isRead'>) => void;
   markAsRead: (id: string) => void;
   markAllAsRead: (userId: string) => void;
+  updateNotification: (id: string, partial: Partial<Notification>) => void;
   getNotificationsByUser: (userId: string) => Notification[];
   getUnreadCount: (userId: string) => number;
   clearNotifications: (userId: string) => void;
@@ -141,6 +142,13 @@ export const useNotificationStore = create<NotificationState & NotificationActio
         set((state) => ({
           notifications: state.notifications.map((n) =>
             n.userId === userId ? { ...n, isRead: true } : n
+          ),
+        }));
+      },
+      updateNotification: (id, partial) => {
+        set((state) => ({
+          notifications: state.notifications.map((n) =>
+            n.id === id ? { ...n, ...partial } : n
           ),
         }));
       },

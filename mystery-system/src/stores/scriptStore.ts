@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Script, ClueCard, Character, ScriptStatus } from '../types';
+import type { Script, ScriptStatus, ClueCard, Character } from '../types';
 import { checkScriptSimilarity } from '../utils/similarity';
+import { useNotificationStore } from './notificationStore';
 
 const mockClueCards: ClueCard[] = [
   { id: 'c1-1', scriptId: 's1', cardNumber: 1, title: '破碎的怀表', content: '一块停摆在凌晨2:20的怀表，表盖内侧刻有"E.M."字样', phase: 'search' },
@@ -219,7 +220,7 @@ interface ScriptState {
 }
 
 interface ScriptActions {
-  addScript: (script: Omit<Script, 'id' | 'createdAt' | 'updatedAt' | 'status' | 'similarityScore'>) => void;
+  addScript: (script: Omit<Script, 'id' | 'createdAt' | 'updatedAt' | 'status' | 'similarityScore'>) => { script: Script; similarity: { isDuplicate: boolean; similarityScore: number; matchedScripts: Array<{ id: string; name: string; score: number }> } };
   approveScript: (id: string) => void;
   rejectScript: (id: string) => void;
   updateScript: (id: string, partial: Partial<Script>) => void;
@@ -258,6 +259,28 @@ export const useScriptStore = create<ScriptState & ScriptActions>()(
               : state.reviewQueue;
           return { scripts: newScripts, reviewQueue: newReviewQueue };
         });
+        if (similarity.isDuplicate) {
+          useNotificationStore.getState().addNotification({
+            userId: 'm1',
+            type: 'script_locked',
+            title: '剧本重复警告',
+            content: `新剧本「${scriptData.name}」与现有剧本相似度达 ${(similarity.similarityScore * 100).toFixed(1)}%，已锁定待人工审核`,
+            relatedId: id,
+            relatedType: 'script',
+            hasAttachment: true,
+          });
+        } else {
+          useNotificationStore.getState().addNotification({
+            userId: 'm1',
+            type: 'script_review',
+            title: '新剧本待审核',
+            content: `新剧本「${scriptData.name}」已提交，等待审核`,
+            relatedId: id,
+            relatedType: 'script',
+            hasAttachment: false,
+          });
+        }
+        return { script: newScript, similarity };
       },
       approveScript: (id) => {
         set((state) => ({

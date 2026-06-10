@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Steps, Form, Input, Select, InputNumber, Upload, Switch, Button, Table, Tag, Modal, message, Divider, Space, Card } from 'antd';
+import { Steps, Form, Input, Select, InputNumber, Upload, Switch, Button, Table, Tag, Modal, message, Divider, Space, Card, Alert } from 'antd';
 import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { useScriptStore } from '../../stores/scriptStore';
 import { useAuthStore } from '../../stores/authStore';
-import { useNotificationStore } from '../../stores/notificationStore';
 import type { Difficulty, Character, ClueCard } from '../../types';
 
 const { TextArea } = Input;
@@ -48,7 +47,6 @@ const scriptStatusConfig: Record<string, { label: string; color: string }> = {
 const Scripts = () => {
   const currentUser = useAuthStore((s) => s.currentUser);
   const { scripts, addScript } = useScriptStore();
-  const { addNotification } = useNotificationStore();
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
@@ -56,6 +54,12 @@ const Scripts = () => {
   const [characters, setCharacters] = useState<Character[]>([]);
   const [clueCards, setClueCards] = useState<ClueCard[]>([]);
   const [fileList, setFileList] = useState<any[]>([]);
+  const [similarityResult, setSimilarityResult] = useState<{
+    isDuplicate: boolean;
+    similarityScore: number;
+    matchedScripts: Array<{ id: string; name: string; score: number }>;
+  } | null>(null);
+  const [showResultModal, setShowResultModal] = useState(false);
 
   const hostScripts = scripts.filter((s) => s.createdBy === currentUser?.id);
 
@@ -122,7 +126,7 @@ const Scripts = () => {
 
   const handleSubmit = () => {
     basicForm.validateFields().then((values) => {
-      addScript({
+      const result = addScript({
         name: values.name,
         description: values.description,
         difficulty: values.difficulty,
@@ -152,29 +156,14 @@ const Scripts = () => {
         popularity: 0,
       });
 
-      const newScript = scripts[scripts.length - 1];
-      const similarityScore = newScript?.similarityScore || 0;
+      const similarityScore = result.similarity.similarityScore;
+      setSimilarityResult(result.similarity);
+      setShowResultModal(true);
 
-      if (similarityScore > 0.3) {
-        message.warning(`剧本相似度为${(similarityScore * 100).toFixed(1)}%，已锁定并等待管理员审核`);
-        addNotification({
-          userId: 'm1',
-          type: 'script_review',
-          title: '新剧本待审核',
-          content: `主持人${currentUser?.name || ''}提交的新剧本"${values.name}"相似度较高(${(similarityScore * 100).toFixed(1)}%)，需要审核`,
-          relatedType: 'script',
-          hasAttachment: fileList.length > 0,
-        });
+      if (result.similarity.isDuplicate) {
+        message.warning(`剧本相似度为${(similarityScore * 100).toFixed(1)}%，已锁定并等待管理员人工审核`);
       } else {
         message.success('剧本创建成功，等待审核');
-        addNotification({
-          userId: 'm1',
-          type: 'script_review',
-          title: '新剧本待审核',
-          content: `主持人${currentUser?.name || ''}提交了新剧本"${values.name}"，请尽快审核`,
-          relatedType: 'script',
-          hasAttachment: fileList.length > 0,
-        });
       }
 
       setCreateModalOpen(false);
@@ -226,11 +215,22 @@ const Scripts = () => {
       title: '状态',
       dataIndex: 'status',
       key: 'status',
-      render: (status: string) => (
-        <Tag color={scriptStatusConfig[status]?.color || 'default'}>
-          {scriptStatusConfig[status]?.label || status}
-        </Tag>
-      ),
+      render: (status: string, _record: typeof scripts[0]) => {
+        let label = scriptStatusConfig[status]?.label || status;
+        let color = scriptStatusConfig[status]?.color || 'default';
+        if (status === 'locked') {
+          label = '已锁定(重复＞30%，人工审核)';
+          color = 'red';
+        } else if (status === 'pending') {
+          label = '待审核(普通)';
+          color = 'orange';
+        }
+        return (
+          <Tag color={color}>
+            {label}
+          </Tag>
+        );
+      },
     },
     {
       title: '创建时间',
@@ -459,6 +459,80 @@ const Scripts = () => {
             <Divider />
             <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>
               提交后将自动进行相似度检测，相似度超过30%的剧本将被锁定并等待管理员审核
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        title={similarityResult?.isDuplicate ? '剧本相似度检测结果（疑似重复）' : '剧本相似度检测结果'}
+        open={showResultModal}
+        onCancel={() => setShowResultModal(false)}
+        footer={[
+          <Button key="ok" type="primary" onClick={() => setShowResultModal(false)}>
+            知道了
+          </Button>,
+        ]}
+      >
+        {similarityResult && (
+          <div>
+            <div style={{ marginBottom: 16, textAlign: 'center' }}>
+              <div style={{ fontSize: 48, fontWeight: 'bold', color: similarityResult.isDuplicate ? '#ff4d4f' : '#52c41a' }}>
+                {(similarityResult.similarityScore * 100).toFixed(1)}%
+              </div>
+              <div style={{ color: 'rgba(255,255,255,0.65)' }}>综合相似度</div>
+              {similarityResult.isDuplicate && (
+                <Alert
+                  type="error"
+                  showIcon
+                  style={{ marginTop: 12 }}
+                  message="相似度超过30%"
+                  description="该剧本已被锁定并进入人工审核流程，请等待运营经理审核。"
+                />
+              )}
+            </div>
+
+            <Divider>与以下剧本存在内容重叠</Divider>
+
+            {similarityResult.matchedScripts.length === 0 ? (
+              <div style={{ textAlign: 'center', color: 'rgba(255,255,255,0.45)', padding: 20 }}>
+                未检测到与现有剧本的显著重复
+              </div>
+            ) : (
+              <Table
+                dataSource={similarityResult.matchedScripts}
+                rowKey="id"
+                pagination={false}
+                size="small"
+                columns={[
+                  {
+                    title: '剧本名称',
+                    dataIndex: 'name',
+                    key: 'name',
+                  },
+                  {
+                    title: '相似度',
+                    dataIndex: 'score',
+                    key: 'score',
+                    render: (score: number) => {
+                      const color = score > 0.3 ? 'red' : score > 0.1 ? 'orange' : 'green';
+                      return <Tag color={color}>{(score * 100).toFixed(1)}%</Tag>;
+                    },
+                  },
+                ]}
+              />
+            )}
+
+            <div style={{ marginTop: 16, padding: 12, background: 'rgba(114,46,209,0.1)', borderRadius: 4 }}>
+              <div style={{ fontWeight: 600, marginBottom: 4 }}>当前状态</div>
+              <Tag color={similarityResult.isDuplicate ? 'red' : 'orange'}>
+                {similarityResult.isDuplicate ? '已锁定 - 等待人工审核' : '待审核(普通)'}
+              </Tag>
+              {similarityResult.isDuplicate && (
+                <span style={{ marginLeft: 8, color: 'rgba(255,255,255,0.65)', fontSize: 12 }}>
+                  运营经理将在24小时内处理您的审核请求
+                </span>
+              )}
             </div>
           </div>
         )}

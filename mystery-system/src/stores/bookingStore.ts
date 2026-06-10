@@ -37,6 +37,8 @@ interface BookingActions {
   bookSession: (sessionId: string, playerId: string) => Booking;
   cancelBooking: (bookingId: string) => void;
   checkIn: (bookingId: string) => void;
+  updateBooking: (bookingId: string, partial: Partial<Booking>) => void;
+  updateSession: (sessionId: string, partial: Partial<Session>) => void;
   getBookingsByPlayer: (playerId: string) => Booking[];
   getBookingsBySession: (sessionId: string) => Booking[];
   getRecommendedSlots: (date: string, playerCount: number, difficulty: string, hostId?: string) => TimeSlot[];
@@ -129,6 +131,20 @@ export const useBookingStore = create<BookingState & BookingActions>()(
           ),
         }));
       },
+      updateBooking: (bookingId, partial) => {
+        set((state) => ({
+          bookings: state.bookings.map((b) =>
+            b.id === bookingId ? { ...b, ...partial } : b
+          ),
+        }));
+      },
+      updateSession: (sessionId, partial) => {
+        set((state) => ({
+          sessions: state.sessions.map((s) =>
+            s.id === sessionId ? { ...s, ...partial } : s
+          ),
+        }));
+      },
       getBookingsByPlayer: (playerId) => get().bookings.filter((b) => b.playerId === playerId),
       getBookingsBySession: (sessionId) =>
         get().bookings.filter((b) => {
@@ -148,14 +164,7 @@ export const useBookingStore = create<BookingState & BookingActions>()(
           { date, startTime: '19:30', endTime: '23:30', available: true, currentBookings: 0, capacity: 8, hostLoad: 0, score: 0, price: 188 },
         ];
         for (const slot of slots) {
-          const overlapping = daySessions.some((s) => {
-            if (hostId && s.hostId !== hostId) return false;
-            return s.startTime < slot.endTime && s.endTime > slot.startTime;
-          });
-          if (overlapping) {
-            slot.available = false;
-          }
-          const matchSession = daySessions.find((s) => s.startTime === slot.startTime && s.endTime === slot.endTime);
+          const matchSession = daySessions.find((s) => s.startTime === slot.startTime && s.endTime === slot.endTime && (!hostId || s.hostId === hostId));
           if (matchSession) {
             slot.sessionId = matchSession.id;
             slot.currentBookings = matchSession.currentBookings;
@@ -163,12 +172,13 @@ export const useBookingStore = create<BookingState & BookingActions>()(
             slot.hostId = matchSession.hostId;
             slot.price = matchSession.price;
             slot.available = matchSession.currentBookings < matchSession.capacity;
-          }
-          if (hostId) {
-            slot.hostId = hostId;
+          } else {
+            slot.available = false;
+            slot.sessionId = undefined;
           }
         }
-        for (const slot of slots) {
+        const validSlots = slots.filter((s) => s.sessionId);
+        for (const slot of validSlots) {
           if (slot.hostId) {
             const hostDaySessions = daySessions.filter((s) => s.hostId === slot.hostId);
             const totalHours = hostDaySessions.reduce((sum, s) => {
@@ -179,7 +189,7 @@ export const useBookingStore = create<BookingState & BookingActions>()(
             slot.hostLoad = Math.min(totalHours / 12, 1);
           }
         }
-        return recommendOptimalSlots(slots, playerCount, difficulty);
+        return recommendOptimalSlots(validSlots, playerCount, difficulty);
       },
       getNextWaitlistPosition: (sessionId) => {
         const sessionBookings = get().bookings.filter((b) => {
