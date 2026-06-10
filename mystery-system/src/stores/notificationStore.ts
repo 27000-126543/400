@@ -13,7 +13,7 @@ const mockNotifications: Notification[] = [
     createdAt: '2025-06-20T10:00:00Z',
     relatedId: 'b1',
     relatedType: 'booking',
-    hasAttachment: false,
+    hasAttachment: true,
   },
   {
     id: 'n2',
@@ -25,7 +25,7 @@ const mockNotifications: Notification[] = [
     createdAt: '2025-06-22T09:00:00Z',
     relatedId: 'b3',
     relatedType: 'booking',
-    hasAttachment: false,
+    hasAttachment: true,
   },
   {
     id: 'n3',
@@ -38,7 +38,6 @@ const mockNotifications: Notification[] = [
     relatedId: 's7',
     relatedType: 'script',
     hasAttachment: true,
-    attachmentUrl: '/files/review_s7.pdf',
   },
   {
     id: 'n4',
@@ -50,7 +49,7 @@ const mockNotifications: Notification[] = [
     createdAt: '2025-06-01T10:00:00Z',
     relatedId: 'c1',
     relatedType: 'complaint',
-    hasAttachment: false,
+    hasAttachment: true,
   },
   {
     id: 'n5',
@@ -62,7 +61,7 @@ const mockNotifications: Notification[] = [
     createdAt: '2025-06-16T09:00:00Z',
     relatedId: 'c4',
     relatedType: 'complaint',
-    hasAttachment: false,
+    hasAttachment: true,
   },
   {
     id: 'n6',
@@ -74,7 +73,7 @@ const mockNotifications: Notification[] = [
     createdAt: '2025-06-25T16:15:00Z',
     relatedId: 'gp1',
     relatedType: 'game',
-    hasAttachment: false,
+    hasAttachment: true,
   },
   {
     id: 'n7',
@@ -86,7 +85,7 @@ const mockNotifications: Notification[] = [
     createdAt: '2025-06-28T08:00:00Z',
     relatedId: 'pr2',
     relatedType: 'pricing',
-    hasAttachment: false,
+    hasAttachment: true,
   },
   {
     id: 'n8',
@@ -96,10 +95,9 @@ const mockNotifications: Notification[] = [
     content: '2025年5月财务报告已生成，总营收：¥128,500，请查阅',
     isRead: false,
     createdAt: '2025-06-01T09:00:00Z',
-    relatedId: 'mr_2025-05',
+    relatedId: 'mr_2025-05_store1',
     relatedType: 'report',
     hasAttachment: true,
-    attachmentUrl: '/reports/2025-05.pdf',
   },
 ];
 

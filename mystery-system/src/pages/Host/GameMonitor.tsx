@@ -111,6 +111,13 @@ const GameMonitor = () => {
     return `${h > 0 ? `${h}:` : ''}${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
+  const formatDuration = (totalSeconds: number) => {
+    const totalMin = Math.floor(totalSeconds / 60);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return h > 0 ? `${h}小时${m > 0 ? `${m}分钟` : ''}` : `${totalMin}分钟`;
+  };
+
   const getProgressPercent = (gp: GameProgress) => {
     const phaseIndex = phaseOrder.indexOf(gp.currentPhase);
     const basePercent = (phaseIndex / phaseOrder.length) * 100;
@@ -216,9 +223,14 @@ const GameMonitor = () => {
       render: (_: unknown, record: GameProgress) => {
         const time = countdowns[record.id] ?? record.remainingTime;
         return (
-          <span style={{ color: time < 0 ? '#ff4d4f' : time < 600 ? '#faad14' : 'inherit', fontWeight: time < 0 ? 600 : 400 }}>
-            {formatTime(time)}
-          </span>
+          <div>
+            <span style={{ color: time < 0 ? '#ff4d4f' : time < 600 ? '#faad14' : 'inherit', fontWeight: time < 0 ? 600 : 400 }}>
+              {formatTime(time)}
+            </span>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)' }}>
+              标准{formatDuration(record.totalTime)}
+            </div>
+          </div>
         );
       },
     },

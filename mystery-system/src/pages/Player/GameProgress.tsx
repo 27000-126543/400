@@ -36,10 +36,14 @@ const GameProgressPage = () => {
 
   const formatCountdown = (remainingTime: number) => {
     const absTime = Math.abs(remainingTime);
-    const hours = Math.floor(absTime / 60);
-    const minutes = absTime % 60;
+    const hours = Math.floor(absTime / 3600);
+    const minutes = Math.floor((absTime % 3600) / 60);
+    const seconds = absTime % 60;
     const prefix = remainingTime < 0 ? '-' : '';
-    return `${prefix}${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
+    if (hours > 0) {
+      return `${prefix}${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    }
+    return `${prefix}${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
   };
 
   const getScriptName = (scriptId: string) => {
@@ -93,6 +97,7 @@ const GameProgressPage = () => {
     const progressPercent = Math.round(
       ((gp.totalTime - Math.max(gp.remainingTime, 0)) / gp.totalTime) * 100
     );
+    const totalMinutes = Math.floor(gp.totalTime / 60);
 
     return (
       <Card key={gp.id} style={{ marginBottom: 16 }}>
@@ -122,12 +127,15 @@ const GameProgressPage = () => {
               value={formatCountdown(gp.remainingTime)}
               prefix={gp.isOvertime ? <ThunderboltOutlined /> : <ClockCircleOutlined />}
               valueStyle={{
-                color: gp.isOvertime ? '#ff4d4f' : gp.remainingTime < 60 ? '#faad14' : '#52c41a',
+                color: gp.isOvertime ? '#ff4d4f' : gp.remainingTime < 300 ? '#faad14' : '#52c41a',
                 fontSize: 28,
               }}
             />
+            <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12, marginTop: 4 }}>
+              标准时长: {Math.floor(totalMinutes / 60)}小时{totalMinutes % 60}分钟
+            </div>
             {gp.isOvertime && (
-              <div style={{ color: '#ff4d4f', fontSize: 12, marginTop: 4 }}>
+              <div style={{ color: '#ff4d4f', fontSize: 12, marginTop: 2 }}>
                 已超时{gp.overtimeMinutes}分钟
               </div>
             )}

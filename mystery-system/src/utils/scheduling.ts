@@ -6,10 +6,11 @@ export function recommendOptimalSlots(
   difficulty: string
 ): TimeSlot[] {
   const scored = slots
-    .filter((s) => s.available)
+    .filter((s) => s.sessionId)
     .map((slot) => {
+      const isFull = slot.currentBookings >= slot.capacity;
       const capacityRatio = playerCount / slot.capacity;
-      const capacityScore = capacityRatio <= 1 && capacityRatio >= 0.5 ? 1 : capacityRatio < 0.5 ? 0.5 : 0.2;
+      const capacityScore = isFull ? 0.1 : (capacityRatio <= 1 && capacityRatio >= 0.5 ? 1 : capacityRatio < 0.5 ? 0.5 : 0.2);
 
       const hostLoadScore = 1 - slot.hostLoad;
 
