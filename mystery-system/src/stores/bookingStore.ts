@@ -45,6 +45,8 @@ interface BookingActions {
   getBookingsBySession: (sessionId: string) => Booking[];
   getRecommendedSlots: (date: string, playerCount: number, difficulty: string, hostId?: string) => TimeSlot[];
   getNextWaitlistPosition: (sessionId: string) => number;
+  notifyWaitlistSubstitution: (sessionId: string) => string[];
+  notifyUnconfirmedPlayers: (sessionId: string) => string[];
 }
 
 export const useBookingStore = create<BookingState & BookingActions>()(
@@ -256,6 +258,78 @@ export const useBookingStore = create<BookingState & BookingActions>()(
           return bSid === sessionId && b.status === 'waitlisted';
         });
         return sessionBookings.length + 1;
+      },
+      notifyWaitlistSubstitution: (sessionId) => {
+        const session = get().sessions.find((s) => s.id === sessionId);
+        if (!session) return [];
+        const script = useScriptStore.getState().scripts.find((s) => s.id === session.scriptId);
+        const waitlistBookings = get().bookings.filter((b) => {
+          const bSid = typeof b.sessionId === 'object' ? b.sessionId.id : b.sessionId;
+          return bSid === sessionId && b.status === 'waitlisted';
+        }).sort((a, b) => (a.waitlistPosition || 9999) - (b.waitlistPosition || 9999));
+
+        const now = new Date().toISOString();
+        const notifiedIds: string[] = [];
+        const { addNotification } = useNotificationStore.getState();
+
+        set((state) => {
+          const updatedBookings = state.bookings.map((b) => {
+            const bSid = typeof b.sessionId === 'object' ? b.sessionId.id : b.sessionId;
+            if (bSid === sessionId && b.status === 'waitlisted' && !b.substitutionNotifiedAt) {
+              notifiedIds.push(b.id);
+              return { ...b, substitutionNotifiedAt: now };
+            }
+            return b;
+          });
+          return { bookings: updatedBookings };
+        });
+
+        waitlistBookings.forEach((b) => {
+          if (notifiedIds.includes(b.id)) {
+            addNotification({
+              userId: b.playerId,
+              type: 'booking_waitlist',
+              title: '补位通知',
+              content: script
+                ? `《${script.name}》${session.date} ${session.startTime}场次有空位，您当前候补第${b.waitlistPosition || 1}位，请尽快确认`
+                : `场次有空位，您当前候补第${b.waitlistPosition || 1}位，请尽快确认`,
+              relatedId: b.id,
+              relatedType: 'booking',
+              hasAttachment: true,
+            });
+          }
+        });
+
+        return notifiedIds;
+      },
+      notifyUnconfirmedPlayers: (sessionId) => {
+        const session = get().sessions.find((s) => s.id === sessionId);
+        if (!session) return [];
+        const script = useScriptStore.getState().scripts.find((s) => s.id === session.scriptId);
+        const confirmedBookings = get().bookings.filter((b) => {
+          const bSid = typeof b.sessionId === 'object' ? b.sessionId.id : b.sessionId;
+          return bSid === sessionId && b.status === 'confirmed';
+        });
+
+        const { addNotification } = useNotificationStore.getState();
+        const notifiedIds: string[] = [];
+
+        confirmedBookings.forEach((b) => {
+          addNotification({
+            userId: b.playerId,
+            type: 'check_in',
+            title: '签到提醒',
+            content: script
+              ? `《${script.name}》${session.date} ${session.startTime}场次即将开始，请尽快签到`
+              : '您预约的场次即将开始，请尽快签到',
+            relatedId: b.id,
+            relatedType: 'booking',
+            hasAttachment: true,
+          });
+          notifiedIds.push(b.id);
+        });
+
+        return notifiedIds;
       },
     }),
     {

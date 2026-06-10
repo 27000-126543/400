@@ -19,7 +19,7 @@ const sessionStatusConfig: Record<string, { label: string; color: string }> = {
 
 const Sessions = () => {
   const currentUser = useAuthStore((s) => s.currentUser);
-  const { sessions, getBookingsBySession, updateBooking, updateSession } = useBookingStore();
+  const { sessions, getBookingsBySession, updateBooking, updateSession, notifyWaitlistSubstitution, notifyUnconfirmedPlayers } = useBookingStore();
   const scripts = useScriptStore((s) => s.scripts);
   const { startGame } = useGameStore();
   const { addNotification } = useNotificationStore();
@@ -28,6 +28,8 @@ const Sessions = () => {
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedSession, setSelectedSession] = useState<Session | null>(null);
   const [calendarDate, setCalendarDate] = useState(dayjs());
+  const [hostSubNotifiedIds, setHostSubNotifiedIds] = useState<string[]>([]);
+  const [hostUnconfirmedNotifiedIds, setHostUnconfirmedNotifiedIds] = useState<string[]>([]);
 
   const hostSessions = useMemo(
     () => sessions.filter((s) => s.hostId === currentUser?.id),
@@ -109,7 +111,31 @@ const Sessions = () => {
 
   const handleViewDetail = (session: Session) => {
     setSelectedSession(session);
+    setHostSubNotifiedIds([]);
+    setHostUnconfirmedNotifiedIds([]);
     setDetailModalOpen(true);
+  };
+
+  const handleNotifyWaitlistHost = () => {
+    if (!selectedSession) return;
+    const ids = notifyWaitlistSubstitution(selectedSession.id);
+    setHostSubNotifiedIds(ids);
+    if (ids.length > 0) {
+      message.success(`已通知 ${ids.length} 位候补玩家补位`);
+    } else {
+      message.info('没有需要通知的候补玩家');
+    }
+  };
+
+  const handleNotifyUnconfirmedHost = () => {
+    if (!selectedSession) return;
+    const ids = notifyUnconfirmedPlayers(selectedSession.id);
+    setHostUnconfirmedNotifiedIds(ids);
+    if (ids.length > 0) {
+      message.success(`已提醒 ${ids.length} 位未签到玩家`);
+    } else {
+      message.info('没有需要提醒的玩家');
+    }
   };
 
   const handleStartGame = () => {
@@ -460,6 +486,11 @@ const Sessions = () => {
                   title={
                     <Space>
                       <Tag color="orange">未签到 · 已确认 ({sessionStats.confirmed.length})</Tag>
+                      {sessionStats.confirmed.length > 0 && (
+                        <Button size="small" type="primary" ghost onClick={handleNotifyUnconfirmedHost}>
+                          联系未签到
+                        </Button>
+                      )}
                     </Space>
                   }
                 >
@@ -476,9 +507,9 @@ const Sessions = () => {
                           <Space size={12}>
                             <span>• 玩家 {b.playerId}</span>
                             <Tag color="orange">待签到</Tag>
-                            <Button size="small" style={{ marginLeft: 'auto' }}>
-                              联系玩家
-                            </Button>
+                            {hostUnconfirmedNotifiedIds.includes(b.id) && (
+                              <Tag color="purple" style={{ fontSize: 10 }}>已提醒</Tag>
+                            )}
                           </Space>
                         </List.Item>
                       )}
@@ -493,6 +524,11 @@ const Sessions = () => {
                   title={
                     <Space>
                       <Tag color="geekblue">候补队列 ({sessionStats.waitlisted.length})</Tag>
+                      {sessionStats.waitlisted.length > 0 && (
+                        <Button size="small" type="primary" ghost onClick={handleNotifyWaitlistHost}>
+                          通知补位
+                        </Button>
+                      )}
                     </Space>
                   }
                 >
@@ -512,11 +548,13 @@ const Sessions = () => {
                             <span style={{ color: 'rgba(255,255,255,0.45)', fontSize: 11 }}>
                               {dayjs(b.createdAt).format('MM-DD HH:mm')}
                             </span>
-                            {idx === 0 && (
-                              <Button size="small" type="primary" ghost style={{ marginLeft: 'auto' }}>
-                                通知补位
-                              </Button>
-                            )}
+                            {b.substitutionNotifiedAt ? (
+                              <Tag color="purple" style={{ fontSize: 10 }}>
+                                已通知 {dayjs(b.substitutionNotifiedAt).format('HH:mm')}
+                              </Tag>
+                            ) : hostSubNotifiedIds.includes(b.id) ? (
+                              <Tag color="purple" style={{ fontSize: 10 }}>已通知</Tag>
+                            ) : null}
                           </Space>
                         </List.Item>
                       )}
