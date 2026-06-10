@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Session, Booking, TimeSlot, BookingStatus } from '../types';
 import { recommendOptimalSlots } from '../utils/scheduling';
+import { useNotificationStore } from './notificationStore';
+import { useScriptStore } from './scriptStore';
 
 const mockSessions: Session[] = [
   { id: 'sess1', scriptId: 's1', hostId: 'h1', storeId: 'store1', date: '2025-07-01', startTime: '14:00', endTime: '19:00', capacity: 7, currentBookings: 5, status: 'scheduled', price: 168, roomNumber: 'A101' },
@@ -89,12 +91,18 @@ export const useBookingStore = create<BookingState & BookingActions>()(
         const booking = get().bookings.find((b) => b.id === bookingId);
         if (!booking) return;
         const sessionId = typeof booking.sessionId === 'object' ? booking.sessionId.id : booking.sessionId;
+        const sessionObj = get().sessions.find((s) => s.id === sessionId);
+        const script = sessionObj ? useScriptStore.getState().scripts.find((s) => s.id === sessionObj.scriptId) : null;
+
+        let promotedPlayerId: string | null = null;
+
         set((state) => {
           const updatedBookings = state.bookings.map((b) =>
             b.id === bookingId ? { ...b, status: 'cancelled' as BookingStatus } : b
           );
           const session = state.sessions.find((s) => s.id === sessionId);
           let newSessions = state.sessions;
+
           if (session && booking.status === 'confirmed') {
             const confirmedCount = updatedBookings.filter(
               (b) => {
@@ -105,22 +113,73 @@ export const useBookingStore = create<BookingState & BookingActions>()(
             newSessions = state.sessions.map((s) =>
               s.id === sessionId ? { ...s, currentBookings: confirmedCount } : s
             );
-            const firstWaitlisted = updatedBookings.find(
-              (b) => {
+            const waitlistBookings = updatedBookings
+              .filter((b) => {
                 const bSid = typeof b.sessionId === 'object' ? b.sessionId.id : b.sessionId;
                 return bSid === sessionId && b.status === 'waitlisted';
-              }
-            );
-            if (firstWaitlisted && session.capacity > confirmedCount) {
-              const idx = updatedBookings.indexOf(firstWaitlisted);
-              updatedBookings[idx] = { ...firstWaitlisted, status: 'confirmed' as BookingStatus, waitlistPosition: undefined };
+              })
+              .sort((a, b) => (a.waitlistPosition || 9999) - (b.waitlistPosition || 9999));
+
+            if (waitlistBookings.length > 0 && session.capacity > confirmedCount) {
+              const promoted = waitlistBookings[0];
+              const originalPosition = promoted.waitlistPosition || 1;
+              const idx = updatedBookings.indexOf(promoted);
+              const now = new Date().toISOString();
+              updatedBookings[idx] = {
+                ...promoted,
+                status: 'confirmed' as BookingStatus,
+                waitlistPosition: undefined,
+                promotedFromWaitlist: true,
+                promotedAt: now,
+                promotedFromPosition: originalPosition,
+                promotedTriggerReason: `玩家 ${booking.playerId} 取消预约`,
+              };
+              promotedPlayerId = promoted.playerId;
               newSessions = newSessions.map((s) =>
                 s.id === sessionId ? { ...s, currentBookings: confirmedCount + 1 } : s
               );
+              const remainingWaitlist = waitlistBookings.slice(1);
+              remainingWaitlist.forEach((wb, i) => {
+                const wIdx = updatedBookings.indexOf(wb);
+                if (wIdx >= 0) {
+                  updatedBookings[wIdx] = { ...wb, waitlistPosition: i + 1 };
+                }
+              });
             }
           }
           return { bookings: updatedBookings, sessions: newSessions };
         });
+
+        const { addNotification } = useNotificationStore.getState();
+        addNotification({
+          userId: booking.playerId,
+          type: 'booking_success',
+          title: '预约已取消',
+          content: script
+            ? `您已取消《${script.name}》${sessionObj?.date || ''} ${sessionObj?.startTime || ''}场次`
+            : '您的预约已取消',
+          relatedId: bookingId,
+          relatedType: 'booking',
+          hasAttachment: true,
+        });
+
+        if (promotedPlayerId) {
+          const promotedBooking = get().bookings.find(
+            (b) => b.playerId === promotedPlayerId && b.promotedFromWaitlist && b.promotedAt
+              && (() => { const bSid = typeof b.sessionId === 'object' ? b.sessionId.id : b.sessionId; return bSid === sessionId; })()
+          );
+          addNotification({
+            userId: promotedPlayerId,
+            type: 'booking_success',
+            title: '候补转正成功',
+            content: script
+              ? `您在《${script.name}》${sessionObj?.date || ''} ${sessionObj?.startTime || ''}场次的候补已转正，请及时签到`
+              : '您的候补已成功转正为已确认预约',
+            relatedId: promotedBooking?.id || bookingId,
+            relatedType: 'booking',
+            hasAttachment: true,
+          });
+        }
       },
       checkIn: (bookingId) => {
         set((state) => ({

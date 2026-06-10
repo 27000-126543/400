@@ -1,7 +1,6 @@
 import { useState, useMemo } from 'react';
-import { Tabs, Table, Tag, Button, Modal, DatePicker, InputNumber, Select, Card, Steps, message } from 'antd';
+import { Tabs, Table, Tag, Button, Modal, DatePicker, InputNumber, Select, Card, Steps, message, Space } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
-import dayjs from 'dayjs';
 import { useBookingStore } from '../../stores/bookingStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -25,7 +24,7 @@ const difficultyOptions: { value: Difficulty; label: string }[] = [
 
 const Bookings = () => {
   const currentUser = useAuthStore((s) => s.currentUser);
-  const { bookings, checkIn, getBookingsByPlayer, getRecommendedSlots, bookSession } = useBookingStore();
+  const { bookings, checkIn, getBookingsByPlayer, getRecommendedSlots, bookSession, cancelBooking, getBookingsBySession } = useBookingStore();
   const scripts = useScriptStore((s) => s.scripts);
   const { addNotification } = useNotificationStore();
 
@@ -117,6 +116,17 @@ const Bookings = () => {
     setRecommendedSlots([]);
   };
 
+  const handleCancelBooking = (bookingId: string) => {
+    Modal.confirm({
+      title: '确认取消预约？',
+      content: '取消后，候补玩家将按顺序自动转正。',
+      onOk: () => {
+        cancelBooking(bookingId);
+        message.success('已取消预约');
+      },
+    });
+  };
+
   const columns = [
     {
       title: '剧本名称',
@@ -159,12 +169,24 @@ const Bookings = () => {
       ),
     },
     {
-      title: '候补位置',
+      title: '候补队列',
       key: 'waitlist',
-      render: (_: unknown, record: Booking) =>
-        record.status === 'waitlisted' && record.waitlistPosition
-          ? `第${record.waitlistPosition}位`
-          : '-',
+      render: (_: unknown, record: Booking) => {
+        if (record.status !== 'waitlisted' || !record.waitlistPosition) return '-';
+        const sessionId = typeof record.sessionId === 'object' ? record.sessionId.id : record.sessionId;
+        const waitlistBookings = getBookingsBySession(sessionId).filter((b) => b.status === 'waitlisted');
+        const aheadCount = record.waitlistPosition - 1;
+        return (
+          <div>
+            <div>
+              <Tag color="orange">第{record.waitlistPosition}位</Tag>
+            </div>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', marginTop: 4 }}>
+              前面还有 {aheadCount} 人 · 共 {waitlistBookings.length} 人候补
+            </div>
+          </div>
+        );
+      },
     },
     {
       title: '操作',
@@ -172,12 +194,22 @@ const Bookings = () => {
       render: (_: unknown, record: Booking) => (
         <>
           {record.status === 'confirmed' && (
-            <Button type="primary" size="small" onClick={() => handleCheckIn(record.id)}>
-              签到
-            </Button>
+            <Space size={8}>
+              <Button type="primary" size="small" onClick={() => handleCheckIn(record.id)}>
+                签到
+              </Button>
+              <Button size="small" danger onClick={() => handleCancelBooking(record.id)}>
+                取消
+              </Button>
+            </Space>
           )}
           {record.status === 'waitlisted' && (
-            <Tag color="orange">等待中 第{record.waitlistPosition}位</Tag>
+            <Space size={8}>
+              <Tag color="orange">等待中 第{record.waitlistPosition}位</Tag>
+              <Button size="small" danger onClick={() => handleCancelBooking(record.id)}>
+                取消候补
+              </Button>
+            </Space>
           )}
         </>
       ),
@@ -254,7 +286,6 @@ const Bookings = () => {
               <DatePicker
                 style={{ width: '100%' }}
                 onChange={(_, dateString) => setSelectedDate(dateString as string)}
-                disabledDate={(current) => current && current < dayjs().startOf('day')}
               />
             </div>
             <div style={{ marginBottom: 16 }}>

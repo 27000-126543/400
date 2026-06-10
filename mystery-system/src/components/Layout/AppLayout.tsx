@@ -17,6 +17,7 @@ import {
   FileTextOutlined,
   LineChartOutlined,
   FundOutlined,
+  TeamOutlined,
 } from '@ant-design/icons';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
@@ -43,6 +44,7 @@ const roleMenuConfig: Record<UserRole, { key: string; label: string; icon: React
     { key: '/manager/reviews', label: '剧本审核', icon: <AuditOutlined /> },
     { key: '/manager/pricing', label: '定价管理', icon: <DollarOutlined /> },
     { key: '/manager/complaints', label: '投诉总览', icon: <MessageOutlined /> },
+    { key: '/manager/waitlist-monitor', label: '候补监控', icon: <TeamOutlined /> },
     { key: '/manager/dashboard', label: '数据看板', icon: <DashboardOutlined /> },
   ],
   finance: [

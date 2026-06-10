@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Calendar, Card, Table, Tag, Button, Badge, Modal, List, Space, Statistic, message } from 'antd';
+import { Calendar, Card, Table, Tag, Button, Modal, List, Space, Statistic, message, Alert, Descriptions, Row, Col } from 'antd';
 import { UnorderedListOutlined, CalendarOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
@@ -8,21 +8,13 @@ import { useAuthStore } from '../../stores/authStore';
 import { useScriptStore } from '../../stores/scriptStore';
 import { useGameStore } from '../../stores/gameStore';
 import { useNotificationStore } from '../../stores/notificationStore';
-import type { Session, Booking } from '../../types';
+import type { Session } from '../../types';
 
 const sessionStatusConfig: Record<string, { label: string; color: string }> = {
   scheduled: { label: '已排期', color: 'blue' },
   in_progress: { label: '进行中', color: 'green' },
   completed: { label: '已完成', color: 'default' },
   cancelled: { label: '已取消', color: 'red' },
-};
-
-const bookingStatusConfig: Record<string, { label: string; color: string }> = {
-  confirmed: { label: '已确认', color: 'green' },
-  waitlisted: { label: '候补中', color: 'orange' },
-  checked_in: { label: '已签到', color: 'blue' },
-  cancelled: { label: '已取消', color: 'red' },
-  completed: { label: '已完成', color: 'default' },
 };
 
 const Sessions = () => {
@@ -55,6 +47,31 @@ const Sessions = () => {
     if (!selectedSession) return [];
     return getBookingsBySession(selectedSession.id);
   }, [selectedSession, getBookingsBySession]);
+
+  const sessionStats = useMemo(() => {
+    if (!selectedSession) return null;
+    const script = getScript(selectedSession.scriptId);
+    const confirmed = sessionBookings.filter((b) => b.status === 'confirmed');
+    const checkedIn = sessionBookings.filter((b) => b.status === 'checked_in');
+    const waitlisted = sessionBookings.filter((b) => b.status === 'waitlisted');
+    const cancelled = sessionBookings.filter((b) => b.status === 'cancelled');
+    const totalConfirmedOrCheckedIn = confirmed.length + checkedIn.length;
+    const minPlayers = script?.minPlayers || 0;
+    const maxPlayers = script?.maxPlayers || selectedSession.capacity;
+    const needMore = Math.max(0, minPlayers - checkedIn.length);
+    return {
+      confirmed,
+      checkedIn,
+      waitlisted,
+      cancelled,
+      totalConfirmedOrCheckedIn,
+      minPlayers,
+      maxPlayers,
+      needMore,
+      isEnough: checkedIn.length >= minPlayers,
+      canStart: checkedIn.length >= minPlayers,
+    };
+  }, [selectedSession, sessionBookings, getScript]);
 
   const handleDateSelect = (date: Dayjs) => {
     setCalendarDate(date);
@@ -96,13 +113,12 @@ const Sessions = () => {
   };
 
   const handleStartGame = () => {
-    if (!selectedSession) return;
+    if (!selectedSession || !sessionStats) return;
     const script = getScript(selectedSession.scriptId);
     if (!script) return;
 
-    const checkedInBookings = sessionBookings.filter((b) => b.status === 'checked_in');
-    if (checkedInBookings.length < script.minPlayers) {
-      message.warning(`签到人数不足，至少需要${script.minPlayers}人`);
+    if (!sessionStats.isEnough) {
+      message.warning(`签到人数不足，至少需要${script.minPlayers}人，还差${sessionStats.needMore}人`);
       return;
     }
 
@@ -110,7 +126,7 @@ const Sessions = () => {
     const standardDurationMinutes = script.standardDuration;
     const totalTimeSeconds = standardDurationMinutes * 60;
 
-    checkedInBookings.forEach((booking, index) => {
+    sessionStats.checkedIn.forEach((booking, index) => {
       const character = characters[index % characters.length];
       const firstClue = character.firstClueId
         ? script.clueCards.find((c) => c.id === character.firstClueId)
@@ -207,36 +223,6 @@ const Sessions = () => {
     },
   ];
 
-  const bookingColumns = [
-    {
-      title: '玩家ID',
-      dataIndex: 'playerId',
-      key: 'playerId',
-    },
-    {
-      title: '状态',
-      dataIndex: 'status',
-      key: 'status',
-      render: (status: string) => (
-        <Tag color={bookingStatusConfig[status]?.color || 'default'}>
-          {bookingStatusConfig[status]?.label || status}
-        </Tag>
-      ),
-    },
-    {
-      title: '签到时间',
-      key: 'checkedInAt',
-      render: (_: unknown, record: Booking) =>
-        record.checkedInAt ? dayjs(record.checkedInAt).format('HH:mm:ss') : '-',
-    },
-    {
-      title: '候补位置',
-      key: 'waitlist',
-      render: (_: unknown, record: Booking) =>
-        record.waitlistPosition ? `第${record.waitlistPosition}位` : '-',
-    },
-  ];
-
   return (
     <div>
       <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -312,51 +298,233 @@ const Sessions = () => {
           setDetailModalOpen(false);
           setSelectedSession(null);
         }}
-        width={720}
+        width={1000}
         footer={
-          selectedSession?.status === 'scheduled' ? (
+          selectedSession?.status === 'scheduled' && sessionStats ? (
             <Space>
               <Button onClick={() => setDetailModalOpen(false)}>关闭</Button>
               <Button
                 type="primary"
                 icon={<PlayCircleOutlined />}
                 onClick={handleStartGame}
+                disabled={!sessionStats.isEnough}
               >
                 开始游戏
               </Button>
             </Space>
-          ) : null
+          ) : (
+            <Button onClick={() => setDetailModalOpen(false)}>关闭</Button>
+          )
         }
       >
-        {selectedSession && (
+        {selectedSession && sessionStats && (
           <div>
             <Card size="small" style={{ marginBottom: 16 }}>
-              <Space size={32}>
+              <Space size={32} wrap>
                 <Statistic title="日期" value={selectedSession.date} valueStyle={{ fontSize: 16 }} />
                 <Statistic title="时间" value={`${selectedSession.startTime}-${selectedSession.endTime}`} valueStyle={{ fontSize: 16 }} />
                 <Statistic title="房间" value={selectedSession.roomNumber} valueStyle={{ fontSize: 16 }} />
                 <Statistic title="价格" value={`¥${selectedSession.price}`} valueStyle={{ fontSize: 16 }} />
+                <Statistic title="剧本标准人数" value={`${sessionStats.minPlayers}-${sessionStats.maxPlayers}人`} valueStyle={{ fontSize: 16 }} />
               </Space>
             </Card>
-            <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>
-                预约列表
-                <Badge
-                  count={sessionBookings.length}
-                  style={{ marginLeft: 8, backgroundColor: '#1677ff' }}
-                />
-              </span>
-              <Tag color={sessionStatusConfig[selectedSession.status]?.color}>
-                {sessionStatusConfig[selectedSession.status]?.label}
-              </Tag>
-            </div>
-            <Table
-              dataSource={sessionBookings}
-              columns={bookingColumns}
-              rowKey="id"
-              pagination={false}
-              size="small"
-            />
+
+            <Row gutter={16} style={{ marginBottom: 16 }}>
+              <Col span={6}>
+                <Card style={{ background: '#002b00', border: '1px solid #52c41a' }}>
+                  <Statistic
+                    title="已签到"
+                    value={sessionStats.checkedIn.length}
+                    valueStyle={{ color: '#52c41a', fontSize: 24 }}
+                  />
+                </Card>
+              </Col>
+              <Col span={6}>
+                <Card style={{ background: '#1a1a00', border: '1px solid #faad14' }}>
+                  <Statistic
+                    title="未签到(已确认)"
+                    value={sessionStats.confirmed.length}
+                    valueStyle={{ color: '#faad14', fontSize: 24 }}
+                  />
+                </Card>
+              </Col>
+              <Col span={6}>
+                <Card style={{ background: '#1a0f00', border: '1px solid #d46b08' }}>
+                  <Statistic
+                    title="候补中"
+                    value={sessionStats.waitlisted.length}
+                    valueStyle={{ color: '#d46b08', fontSize: 24 }}
+                  />
+                </Card>
+              </Col>
+              <Col span={6}>
+                <Card style={{ background: '#1a1a1a', border: '1px solid rgba(255,255,255,0.12)' }}>
+                  <Statistic
+                    title="已取消"
+                    value={sessionStats.cancelled.length}
+                    valueStyle={{ color: 'rgba(255,255,255,0.45)', fontSize: 24 }}
+                  />
+                </Card>
+              </Col>
+            </Row>
+
+            {!sessionStats.isEnough && selectedSession.status === 'scheduled' && (
+              <Alert
+                message="人数不足，无法开始游戏"
+                description={
+                  <div>
+                    <div>当前已签到：{sessionStats.checkedIn.length} 人，剧本要求至少 {sessionStats.minPlayers} 人，还差 <strong>{sessionStats.needMore}</strong> 人</div>
+                    {sessionStats.confirmed.length > 0 && (
+                      <div style={{ marginTop: 8 }}>
+                        以下已预约玩家尚未签到：
+                        <ul style={{ marginTop: 4, paddingLeft: 20 }}>
+                          {sessionStats.confirmed.map((b) => (
+                            <li key={b.id}>玩家 {b.playerId}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {sessionStats.waitlisted.length > 0 && (
+                      <div style={{ marginTop: 4 }}>
+                        可联系候补玩家补位，当前第一位：玩家 {sessionStats.waitlisted[0].playerId}
+                      </div>
+                    )}
+                  </div>
+                }
+                type="warning"
+                showIcon
+                style={{ marginBottom: 16 }}
+              />
+            )}
+
+            {sessionStats.isEnough && selectedSession.status === 'scheduled' && (
+              <Alert
+                message="人数充足，可以开始游戏"
+                description={`已签到 ${sessionStats.checkedIn.length} 人，剧本要求至少 ${sessionStats.minPlayers} 人`}
+                type="success"
+                showIcon
+                style={{ marginBottom: 16 }}
+              />
+            )}
+
+            <Descriptions column={2} bordered size="small" style={{ marginBottom: 16 }}>
+              <Descriptions.Item label="剧本">{getScriptName(selectedSession.scriptId)}</Descriptions.Item>
+              <Descriptions.Item label="容量">{selectedSession.capacity} 人</Descriptions.Item>
+              <Descriptions.Item label="已预约">
+                <Tag color="blue">{sessionStats.totalConfirmedOrCheckedIn} 人</Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label="上座率">
+                <Tag color="green">
+                  {Math.round((sessionStats.totalConfirmedOrCheckedIn / selectedSession.capacity) * 100)}%
+                </Tag>
+              </Descriptions.Item>
+            </Descriptions>
+
+            <Row gutter={16}>
+              <Col span={12}>
+                <Card
+                  size="small"
+                  title={
+                    <Space>
+                      <Tag color="blue">已签到 ({sessionStats.checkedIn.length})</Tag>
+                    </Space>
+                  }
+                  style={{ marginBottom: 16 }}
+                >
+                  {sessionStats.checkedIn.length === 0 ? (
+                    <div style={{ textAlign: 'center', color: 'rgba(255,255,255,0.45)', padding: '20px 0' }}>
+                      暂无签到玩家
+                    </div>
+                  ) : (
+                    <List
+                      size="small"
+                      dataSource={sessionStats.checkedIn}
+                      renderItem={(b) => (
+                        <List.Item>
+                          <Space size={12}>
+                            <span>• 玩家 {b.playerId}</span>
+                            {b.checkedInAt && (
+                              <Tag color="blue" style={{ marginLeft: 'auto' }}>
+                                {dayjs(b.checkedInAt).format('HH:mm')}
+                              </Tag>
+                            )}
+                          </Space>
+                        </List.Item>
+                      )}
+                    />
+                  )}
+                </Card>
+
+                <Card
+                  size="small"
+                  title={
+                    <Space>
+                      <Tag color="orange">未签到 · 已确认 ({sessionStats.confirmed.length})</Tag>
+                    </Space>
+                  }
+                >
+                  {sessionStats.confirmed.length === 0 ? (
+                    <div style={{ textAlign: 'center', color: 'rgba(255,255,255,0.45)', padding: '20px 0' }}>
+                      暂无
+                    </div>
+                  ) : (
+                    <List
+                      size="small"
+                      dataSource={sessionStats.confirmed}
+                      renderItem={(b) => (
+                        <List.Item>
+                          <Space size={12}>
+                            <span>• 玩家 {b.playerId}</span>
+                            <Tag color="orange">待签到</Tag>
+                            <Button size="small" style={{ marginLeft: 'auto' }}>
+                              联系玩家
+                            </Button>
+                          </Space>
+                        </List.Item>
+                      )}
+                    />
+                  )}
+                </Card>
+              </Col>
+
+              <Col span={12}>
+                <Card
+                  size="small"
+                  title={
+                    <Space>
+                      <Tag color="geekblue">候补队列 ({sessionStats.waitlisted.length})</Tag>
+                    </Space>
+                  }
+                >
+                  {sessionStats.waitlisted.length === 0 ? (
+                    <div style={{ textAlign: 'center', color: 'rgba(255,255,255,0.45)', padding: '20px 0' }}>
+                      暂无候补玩家
+                    </div>
+                  ) : (
+                    <List
+                      size="small"
+                      dataSource={sessionStats.waitlisted.sort((a, b) => (a.waitlistPosition || 9999) - (b.waitlistPosition || 9999))}
+                      renderItem={(b, idx) => (
+                        <List.Item>
+                          <Space size={12}>
+                            <Tag color="geekblue">#{idx + 1}</Tag>
+                            <span>玩家 {b.playerId}</span>
+                            <span style={{ color: 'rgba(255,255,255,0.45)', fontSize: 11 }}>
+                              {dayjs(b.createdAt).format('MM-DD HH:mm')}
+                            </span>
+                            {idx === 0 && (
+                              <Button size="small" type="primary" ghost style={{ marginLeft: 'auto' }}>
+                                通知补位
+                              </Button>
+                            )}
+                          </Space>
+                        </List.Item>
+                      )}
+                    />
+                  )}
+                </Card>
+              </Col>
+            </Row>
           </div>
         )}
       </Modal>

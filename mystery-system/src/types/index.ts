@@ -94,6 +94,11 @@ export interface Booking {
   createdAt: string;
   checkedInAt?: string;
   waitlistPosition?: number;
+  promotedFromWaitlist?: boolean;
+  promotedAt?: string;
+  promotedFromPosition?: number;
+  promotedTriggerReason?: string;
+  substitutionNotifiedAt?: string;
 }
 
 export type GamePhase = 'search' | 'reasoning' | 'confrontation' | 'final';

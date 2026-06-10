@@ -28,6 +28,7 @@ const ManagerReviews = lazy(() => import('./pages/Manager/Reviews'));
 const ManagerPricing = lazy(() => import('./pages/Manager/Pricing'));
 const ManagerComplaints = lazy(() => import('./pages/Manager/Complaints'));
 const ManagerDashboard = lazy(() => import('./pages/Manager/Dashboard'));
+const ManagerWaitlistMonitor = lazy(() => import('./pages/Manager/WaitlistMonitor'));
 
 const FinanceReports = lazy(() => import('./pages/Finance/Reports'));
 const FinanceScriptRevenue = lazy(() => import('./pages/Finance/ScriptRevenue'));
@@ -112,6 +113,7 @@ function App() {
             <Route path="pricing" element={<SuspenseWrapper title="定价管理"><ManagerPricing /></SuspenseWrapper>} />
             <Route path="complaints" element={<SuspenseWrapper title="投诉总览"><ManagerComplaints /></SuspenseWrapper>} />
             <Route path="dashboard" element={<SuspenseWrapper title="数据看板"><ManagerDashboard /></SuspenseWrapper>} />
+            <Route path="waitlist-monitor" element={<SuspenseWrapper title="候补监控"><ManagerWaitlistMonitor /></SuspenseWrapper>} />
           </Route>
           <Route
             path="/finance"
